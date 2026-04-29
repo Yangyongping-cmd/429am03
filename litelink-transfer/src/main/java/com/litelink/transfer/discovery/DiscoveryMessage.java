@@ -60,6 +60,11 @@ public class DiscoveryMessage implements Serializable {
      */
     private long timestamp;
 
+    /**
+     * 验证码（用于设备身份验证）
+     */
+    private String verificationCode;
+
     public DiscoveryMessage() {
         this.timestamp = System.currentTimeMillis();
     }
@@ -67,7 +72,8 @@ public class DiscoveryMessage implements Serializable {
     /**
      * 创建发现请求消息
      */
-    public static DiscoveryMessage createDiscoveryRequest(String deviceId, String deviceName, String deviceIp, int transferPort, int discoveryPort) {
+    public static DiscoveryMessage createDiscoveryRequest(String deviceId, String deviceName, 
+            String deviceIp, int transferPort, int discoveryPort, String verificationCode) {
         DiscoveryMessage message = new DiscoveryMessage();
         message.setType(TYPE_DISCOVERY);
         message.setDeviceId(deviceId);
@@ -75,13 +81,15 @@ public class DiscoveryMessage implements Serializable {
         message.setDeviceIp(deviceIp);
         message.setTransferPort(transferPort);
         message.setDiscoveryPort(discoveryPort);
+        message.setVerificationCode(verificationCode);
         return message;
     }
 
     /**
      * 创建发现响应消息
      */
-    public static DiscoveryMessage createDiscoveryResponse(String deviceId, String deviceName, String deviceIp, int transferPort, int discoveryPort) {
+    public static DiscoveryMessage createDiscoveryResponse(String deviceId, String deviceName, 
+            String deviceIp, int transferPort, int discoveryPort, String verificationCode) {
         DiscoveryMessage message = new DiscoveryMessage();
         message.setType(TYPE_RESPONSE);
         message.setDeviceId(deviceId);
@@ -89,6 +97,7 @@ public class DiscoveryMessage implements Serializable {
         message.setDeviceIp(deviceIp);
         message.setTransferPort(transferPort);
         message.setDiscoveryPort(discoveryPort);
+        message.setVerificationCode(verificationCode);
         return message;
     }
 
@@ -154,6 +163,14 @@ public class DiscoveryMessage implements Serializable {
 
     public void setTimestamp(long timestamp) {
         this.timestamp = timestamp;
+    }
+
+    public String getVerificationCode() {
+        return verificationCode;
+    }
+
+    public void setVerificationCode(String verificationCode) {
+        this.verificationCode = verificationCode;
     }
 
     /**

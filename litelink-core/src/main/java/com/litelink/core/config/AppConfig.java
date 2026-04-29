@@ -1,6 +1,7 @@
 package com.litelink.core.config;
 
 import com.litelink.core.constant.AppConstants;
+import com.litelink.core.util.StringUtil;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -28,6 +29,7 @@ public class AppConfig {
     private static final String KEY_AUTO_START = "auto.start";
     private static final String KEY_MINIMIZE_TO_TRAY = "minimize.tray";
     private static final String KEY_THEME = "theme";
+    private static final String KEY_VERIFICATION_CODE = "verification.code";
 
     private AppConfig() {
         this.properties = new Properties();
@@ -95,6 +97,20 @@ public class AppConfig {
         if (!properties.containsKey(KEY_THEME)) {
             properties.setProperty(KEY_THEME, "light");
         }
+        if (!properties.containsKey(KEY_VERIFICATION_CODE)) {
+            // 默认验证码：基于设备名称的简单哈希
+            String defaultCode = generateDefaultVerificationCode();
+            properties.setProperty(KEY_VERIFICATION_CODE, defaultCode);
+        }
+    }
+
+    /**
+     * 生成默认验证码
+     */
+    private String generateDefaultVerificationCode() {
+        String deviceName = getDefaultDeviceName();
+        long timestamp = System.currentTimeMillis() / (1000 * 60 * 60 * 24); // 按天变化
+        return StringUtil.md5(deviceName + "_" + timestamp).substring(0, 8).toUpperCase();
     }
 
     /**
@@ -221,6 +237,16 @@ public class AppConfig {
 
     public void setTheme(String theme) {
         properties.setProperty(KEY_THEME, theme);
+    }
+
+    public String getVerificationCode() {
+        return properties.getProperty(KEY_VERIFICATION_CODE);
+    }
+
+    public void setVerificationCode(String code) {
+        if (code != null && !code.isEmpty()) {
+            properties.setProperty(KEY_VERIFICATION_CODE, code.toUpperCase());
+        }
     }
 
     /**

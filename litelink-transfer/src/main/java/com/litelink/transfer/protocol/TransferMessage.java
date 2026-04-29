@@ -81,6 +81,11 @@ public class TransferMessage implements Serializable {
     private String fileMd5;
 
     /**
+     * 文件数据块（实际的二进制数据）
+     */
+    private byte[] chunkData;
+
+    /**
      * 传输状态码
      */
     private int statusCode;
@@ -149,13 +154,16 @@ public class TransferMessage implements Serializable {
     /**
      * 创建文件数据块
      */
-    public static TransferMessage createFileData(String senderId, int chunkIndex, int totalChunks, boolean isLastChunk) {
+    public static TransferMessage createFileData(String senderId, int chunkIndex, int totalChunks, 
+            boolean isLastChunk, byte[] chunkData, int chunkSize) {
         TransferMessage message = new TransferMessage();
         message.setMessageType(22); // FILE_DATA
         message.setSenderId(senderId);
         message.setChunkIndex(chunkIndex);
         message.setTotalChunks(totalChunks);
         message.setLastChunk(isLastChunk);
+        message.setChunkData(chunkData);
+        message.setChunkSize(chunkSize);
         return message;
     }
 
@@ -313,6 +321,14 @@ public class TransferMessage implements Serializable {
 
     public void setFileMd5(String fileMd5) {
         this.fileMd5 = fileMd5;
+    }
+
+    public byte[] getChunkData() {
+        return chunkData;
+    }
+
+    public void setChunkData(byte[] chunkData) {
+        this.chunkData = chunkData;
     }
 
     public int getStatusCode() {

@@ -25,6 +25,18 @@ public class CacheCleaner {
     // 清理监听器列表
     private final List<CleanListener> listeners = new ArrayList<>();
 
+    // 常见的临时文件扩展名
+    private static final String[] TEMP_EXTENSIONS = {
+        ".tmp", ".temp", ".log", ".cache", ".bak", ".old",
+        ".crdownload", ".part", ".td", ".download",
+        "~$", ".~", ".swp", ".swo"
+    };
+
+    // 临时目录名称
+    private static final String[] TEMP_DIR_NAMES = {
+        "temp", "tmp", "cache", "Cache", "logs", "Logs", "thumbnails"
+    };
+
     public CacheCleaner() {
         this.config = AppConfig.getInstance();
     }
@@ -59,8 +71,9 @@ public class CacheCleaner {
         THUMBNAIL_CACHE("缩略图缓存", false),
         /**
          * 下载临时文件
+         * 注意：标记为不安全，因为下载文件夹可能包含用户重要文件
          */
-        DOWNLOAD_TEMP("下载临时文件", true),
+        DOWNLOAD_TEMP("下载临时文件", false),
         /**
          * 回收站
          */
@@ -226,16 +239,23 @@ public class CacheCleaner {
             try {
                 File dir = new File(path);
                 if (dir.exists() && dir.isDirectory()) {
-                    // 先记录要清理的大小
-                    long size = FileUtil.getDirectorySize(path);
-                    int count = FileUtil.listFiles(path, true).size();
-
-                    // 清理
-                    boolean success = cleanDirectory(dir);
-                    if (success) {
-                        cleanedSize += size;
-                        cleanedCount += count;
-                        logger.info("已清理缓存: {} ({})", path, StringUtil.formatFileSize(size));
+                    // 根据类型选择清理策略
+                    boolean success;
+                    if (type.isSafeToClean()) {
+                        // 安全的缓存类型，可以完整清理
+                        long size = FileUtil.getDirectorySize(path);
+                        int count = FileUtil.listFiles(path, true).size();
+                        success = cleanDirectory(dir);
+                        if (success) {
+                            cleanedSize += size;
+                            cleanedCount += count;
+                            logger.info("已清理缓存: {} ({})", path, StringUtil.formatFileSize(size));
+                        }
+                    } else {
+                        // 不安全的缓存类型，只清理临时文件
+                        success = cleanDirectorySafe(dir);
+                        // 这里无法精确统计清理大小，因为只清理了部分文件
+                        logger.info("已安全清理目录（仅临时文件）: {}", path);
                     }
                 }
             } catch (Exception e) {
@@ -245,10 +265,10 @@ public class CacheCleaner {
 
         CleanResult result = new CleanResult(
                 type,
-                cleanedCount > 0,
+                cleanedCount > 0 || !type.isSafeToClean(),
                 cleanedSize,
                 cleanedCount,
-                cleanedCount > 0 ? "清理成功" : "没有可清理的文件"
+                cleanedCount > 0 ? "清理成功" : (type.isSafeToClean() ? "没有可清理的文件" : "安全清理完成")
         );
 
         // 通知清理完成
@@ -356,7 +376,50 @@ public class CacheCleaner {
     }
 
     /**
+     * 判断文件是否是临时文件（可安全清理）
+     */
+    private boolean isTempFile(File file) {
+        if (file == null) {
+            return false;
+        }
+
+        String name = file.getName().toLowerCase();
+
+        // 检查临时扩展名
+        for (String ext : TEMP_EXTENSIONS) {
+            if (name.endsWith(ext.toLowerCase())) {
+                return true;
+            }
+        }
+
+        // 检查临时文件名模式
+        if (name.startsWith("~") || name.startsWith("$") || name.endsWith("~")) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * 判断目录是否是临时目录（可安全清理）
+     */
+    private boolean isTempDirectory(File dir) {
+        if (dir == null || !dir.isDirectory()) {
+            return false;
+        }
+
+        String name = dir.getName().toLowerCase();
+        for (String tempName : TEMP_DIR_NAMES) {
+            if (name.equals(tempName.toLowerCase())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 清理目录（保留目录本身，只删除内容）
+     * 此方法会删除所有内容，仅适用于已知的临时目录（如 SYSTEM_TEMP, APP_TEMP）
      */
     private boolean cleanDirectory(File dir) {
         if (!dir.exists() || !dir.isDirectory()) {
@@ -373,10 +436,53 @@ public class CacheCleaner {
             try {
                 if (file.isDirectory()) {
                     FileUtils.deleteDirectory(file);
+                    logger.debug("已删除目录: {}", file.getAbsolutePath());
                 } else {
                     FileUtils.deleteQuietly(file);
+                    logger.debug("已删除文件: {}", file.getAbsolutePath());
                 }
-                logger.debug("已删除: {}", file.getAbsolutePath());
+            } catch (Exception e) {
+                logger.warn("无法删除: {} - {}", file.getAbsolutePath(), e.getMessage());
+                allDeleted = false;
+            }
+        }
+
+        return allDeleted;
+    }
+
+    /**
+     * 安全清理目录 - 只清理识别为临时文件的内容
+     * 适用于可能包含用户重要文件的目录（如下载文件夹）
+     */
+    private boolean cleanDirectorySafe(File dir) {
+        if (!dir.exists() || !dir.isDirectory()) {
+            return false;
+        }
+
+        File[] files = dir.listFiles();
+        if (files == null || files.length == 0) {
+            return true;
+        }
+
+        boolean allDeleted = true;
+        for (File file : files) {
+            try {
+                if (file.isDirectory()) {
+                    // 只清理临时子目录
+                    if (isTempDirectory(file)) {
+                        FileUtils.deleteDirectory(file);
+                        logger.debug("已删除临时目录: {}", file.getAbsolutePath());
+                    } else {
+                        // 递归清理子目录中的临时文件
+                        cleanDirectorySafe(file);
+                    }
+                } else {
+                    // 只清理临时文件
+                    if (isTempFile(file)) {
+                        FileUtils.deleteQuietly(file);
+                        logger.debug("已删除临时文件: {}", file.getAbsolutePath());
+                    }
+                }
             } catch (Exception e) {
                 logger.warn("无法删除: {} - {}", file.getAbsolutePath(), e.getMessage());
                 allDeleted = false;

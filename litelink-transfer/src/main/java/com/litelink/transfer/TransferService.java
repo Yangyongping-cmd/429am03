@@ -48,6 +48,12 @@ public class TransferService {
     // 传输会话映射
     private final Map<String, TransferSession> activeSessions = new ConcurrentHashMap<>();
 
+    // 接收文件的输出流映射（key: transferId）
+    private final Map<String, FileOutputStream> fileOutputStreams = new ConcurrentHashMap<>();
+
+    // 设备连接的输出流缓存（key: 设备IP:端口）
+    private final Map<String, ObjectOutputStream> outputStreams = new ConcurrentHashMap<>();
+
     // 线程池
     private ExecutorService executorService;
 
@@ -325,18 +331,43 @@ public class TransferService {
             String transferId = StringUtil.uuid();
             String savePath = generateSavePath(fileName);
 
-            TransferSession session = new TransferSession(
-                    transferId,
-                    deviceInfo,
-                    fileName,
-                    fileSize,
-                    TransferSession.DIRECTION_RECEIVE,
-                    savePath,
-                    totalChunks
-            );
-            activeSessions.put(transferId, session);
+            // 创建父目录
+            File saveFile = new File(savePath);
+            File parentDir = saveFile.getParentFile();
+            if (parentDir != null && !parentDir.exists()) {
+                parentDir.mkdirs();
+            }
 
-            notifyTransferStart(transferId, deviceInfo, fileName, fileSize, TransferSession.DIRECTION_RECEIVE);
+            // 创建文件输出流
+            try {
+                FileOutputStream fos = new FileOutputStream(savePath);
+                fileOutputStreams.put(transferId, fos);
+
+                TransferSession session = new TransferSession(
+                        transferId,
+                        deviceInfo,
+                        fileName,
+                        fileSize,
+                        TransferSession.DIRECTION_RECEIVE,
+                        savePath,
+                        totalChunks
+                );
+                session.markStart();
+                activeSessions.put(transferId, session);
+
+                notifyTransferStart(transferId, deviceInfo, fileName, fileSize, TransferSession.DIRECTION_RECEIVE);
+                logger.info("准备接收文件: {} -> {}", fileName, savePath);
+            } catch (FileNotFoundException e) {
+                logger.error("无法创建文件输出流: {}", e.getMessage());
+                // 发送拒绝响应
+                TransferMessage errorResponse = TransferMessage.createFileResponse(
+                        discoveryService.getDeviceId(),
+                        false,
+                        0
+                );
+                oos.writeObject(errorResponse);
+                oos.flush();
+            }
         }
     }
 
@@ -344,14 +375,64 @@ public class TransferService {
      * 处理文件数据块
      */
     private void handleFileData(TransferMessage message, DeviceInfo deviceInfo) {
-        // 找到对应的会话（简化处理，实际需要更复杂的会话管理）
-        // 这里为了简化，假设每次只有一个传输
+        int chunkIndex = message.getChunkIndex();
+        int totalChunks = message.getTotalChunks();
+        boolean isLastChunk = message.isLastChunk();
+        byte[] chunkData = message.getChunkData();
+        int chunkSize = message.getChunkSize();
+
+        logger.debug("收到数据块: index={}, total={}, size={}", chunkIndex, totalChunks, chunkSize);
+
+        // 找到对应的接收会话
+        TransferSession targetSession = null;
         for (TransferSession session : activeSessions.values()) {
             if (TransferSession.DIRECTION_RECEIVE.equals(session.getDirection())) {
-                // 实际实现中需要接收字节数据
-                // 这里只是框架
+                targetSession = session;
                 break;
             }
+        }
+
+        if (targetSession == null) {
+            logger.warn("没有找到活跃的接收会话，忽略数据块");
+            return;
+        }
+
+        String transferId = targetSession.getTransferId();
+        FileOutputStream fos = fileOutputStreams.get(transferId);
+
+        if (fos == null) {
+            logger.warn("没有找到文件输出流: transferId={}", transferId);
+            return;
+        }
+
+        try {
+            // 写入数据块
+            if (chunkData != null && chunkData.length > 0) {
+                // 如果 chunkSize 被设置，只写入实际的数据长度
+                int writeLength = (chunkSize > 0 && chunkSize <= chunkData.length) ? chunkSize : chunkData.length;
+                fos.write(chunkData, 0, writeLength);
+                fos.flush();
+            }
+
+            // 更新会话进度
+            long transferred = targetSession.getBytesTransferred() + (chunkData != null ? chunkData.length : 0);
+            targetSession.updateProgress(transferred);
+            targetSession.addReceivedChunk();
+
+            // 通知进度更新
+            notifyTransferProgress(transferId, targetSession.getProgress(), 
+                    targetSession.getBytesTransferred(), targetSession.getFileSize());
+
+            logger.debug("已写入数据块: transferId={}, progress={}%", transferId, targetSession.getProgress());
+
+            // 如果是最后一块，关闭文件流（这里简化处理，实际应该等待完成消息）
+            if (isLastChunk) {
+                logger.info("收到最后一个数据块: transferId={}", transferId);
+            }
+
+        } catch (IOException e) {
+            logger.error("写入文件数据失败: {}", e.getMessage());
+            notifyTransferError(transferId, "写入文件失败: " + e.getMessage());
         }
     }
 
@@ -362,15 +443,52 @@ public class TransferService {
         boolean success = message.isAccepted();
         String msg = message.getStatusMessage();
 
-        // 找到对应的会话
+        // 找到对应的接收会话
+        TransferSession targetSession = null;
         for (TransferSession session : activeSessions.values()) {
             if (TransferSession.DIRECTION_RECEIVE.equals(session.getDirection())) {
-                notifyTransferComplete(session.getTransferId(), deviceInfo, 
-                        new File(session.getSavePath()), success, msg);
-                activeSessions.remove(session.getTransferId());
+                targetSession = session;
                 break;
             }
         }
+
+        if (targetSession == null) {
+            logger.warn("没有找到活跃的接收会话");
+            return;
+        }
+
+        String transferId = targetSession.getTransferId();
+
+        // 关闭文件输出流
+        FileOutputStream fos = fileOutputStreams.remove(transferId);
+        if (fos != null) {
+            try {
+                fos.close();
+            } catch (IOException e) {
+                logger.warn("关闭文件输出流失败: {}", e.getMessage());
+            }
+        }
+
+        // 验证文件完整性
+        File receivedFile = new File(targetSession.getSavePath());
+        boolean fileValid = success && receivedFile.exists() && 
+                receivedFile.length() == targetSession.getFileSize();
+
+        if (fileValid) {
+            targetSession.markComplete();
+            logger.info("文件接收完成: {} -> {}", targetSession.getFileName(), targetSession.getSavePath());
+        } else {
+            targetSession.markFailed("文件大小不匹配或不存在");
+            logger.error("文件接收验证失败: expected={}, actual={}", 
+                    targetSession.getFileSize(), receivedFile.length());
+        }
+
+        // 通知完成
+        notifyTransferComplete(transferId, deviceInfo, receivedFile, fileValid, 
+                fileValid ? "传输完成" : "传输验证失败");
+
+        // 移除会话
+        activeSessions.remove(transferId);
     }
 
     /**
@@ -486,10 +604,147 @@ public class TransferService {
         // 通知传输开始
         notifyTransferStart(transferId, deviceInfo, fileName, fileSize, TransferSession.DIRECTION_SEND);
 
-        // 实际发送逻辑（简化版）
-        // 这里只是框架，实际实现需要处理分块传输
+        // 创建发送会话
+        int totalChunks = (int) Math.ceil((double) fileSize / CHUNK_SIZE);
+        TransferSession session = new TransferSession(
+                transferId,
+                deviceInfo,
+                fileName,
+                fileSize,
+                TransferSession.DIRECTION_SEND,
+                file.getAbsolutePath(),
+                totalChunks
+        );
+        session.markStart();
+        activeSessions.put(transferId, session);
+
+        // 在线程池中异步发送
+        final String finalTransferId = transferId;
+        executorService.execute(() -> {
+            try {
+                doSendFile(finalTransferId, session, deviceInfo, file, fileType);
+            } catch (Exception e) {
+                logger.error("发送文件失败: {}", e.getMessage());
+                session.markFailed(e.getMessage());
+                notifyTransferError(finalTransferId, "发送失败: " + e.getMessage());
+                activeSessions.remove(finalTransferId);
+            }
+        });
 
         return transferId;
+    }
+
+    /**
+     * 实际发送文件的实现
+     */
+    private void doSendFile(String transferId, TransferSession session, 
+            DeviceInfo deviceInfo, File file, String fileType) throws IOException, ClassNotFoundException {
+        
+        String fileName = file.getName();
+        long fileSize = file.length();
+
+        // 找到或建立连接
+        Socket socket = findSocketForDevice(deviceInfo);
+        if (socket == null) {
+            if (!connectToDevice(deviceInfo)) {
+                throw new IOException("无法连接到设备: " + deviceInfo.getDisplayName());
+            }
+            socket = findSocketForDevice(deviceInfo);
+        }
+
+        if (socket == null) {
+            throw new IOException("无法获取设备连接");
+        }
+
+        // 获取输出流
+        ObjectOutputStream oos = new ObjectOutputStream(socket.getOutputStream());
+        ObjectInputStream ois = new ObjectInputStream(socket.getInputStream());
+
+        // 1. 发送文件传输请求
+        TransferMessage request = TransferMessage.createFileRequest(
+                discoveryService.getDeviceId(),
+                discoveryService.getDeviceName(),
+                fileName,
+                fileSize,
+                fileType,
+                StringUtil.md5(file.getAbsolutePath())
+        );
+        oos.writeObject(request);
+        oos.flush();
+        logger.info("已发送文件请求: {} ({} 字节) 到 {}", fileName, fileSize, deviceInfo.getDisplayName());
+
+        // 2. 等待响应
+        TransferMessage response = (TransferMessage) ois.readObject();
+        if (!response.isAccepted()) {
+            throw new IOException("对方拒绝接收文件: " + response.getStatusMessage());
+        }
+
+        int totalChunks = response.getTotalChunks();
+        logger.info("对方接受文件传输，总块数: {}", totalChunks);
+
+        // 3. 分块读取并发送文件
+        FileInputStream fis = new FileInputStream(file);
+        byte[] buffer = new byte[CHUNK_SIZE];
+        int bytesRead;
+        int chunkIndex = 0;
+        long bytesSent = 0;
+
+        while ((bytesRead = fis.read(buffer)) != -1) {
+            // 检查是否被取消
+            if (session.isCancelled()) {
+                fis.close();
+                throw new IOException("传输被取消");
+            }
+
+            // 准备数据块（复制实际读取的字节）
+            byte[] chunkData = new byte[bytesRead];
+            System.arraycopy(buffer, 0, chunkData, 0, bytesRead);
+
+            boolean isLastChunk = (bytesSent + bytesRead >= fileSize);
+
+            // 创建并发送数据块消息
+            TransferMessage dataMessage = TransferMessage.createFileData(
+                    discoveryService.getDeviceId(),
+                    chunkIndex,
+                    totalChunks,
+                    isLastChunk,
+                    chunkData,
+                    bytesRead
+            );
+
+            oos.writeObject(dataMessage);
+            oos.flush();
+
+            // 更新进度
+            bytesSent += bytesRead;
+            chunkIndex++;
+            session.updateProgress(bytesSent);
+
+            // 通知进度
+            notifyTransferProgress(transferId, session.getProgress(), bytesSent, fileSize);
+
+            logger.debug("已发送数据块: {}/{}, progress={}%", 
+                    chunkIndex, totalChunks, session.getProgress());
+        }
+
+        fis.close();
+        logger.info("已发送所有数据块，共 {} 块", chunkIndex);
+
+        // 4. 发送传输完成消息
+        TransferMessage completeMessage = TransferMessage.createTransferComplete(
+                discoveryService.getDeviceId(),
+                true,
+                "传输完成"
+        );
+        oos.writeObject(completeMessage);
+        oos.flush();
+
+        // 5. 标记完成
+        session.markComplete();
+        notifyTransferComplete(transferId, deviceInfo, file, true, "传输完成");
+        activeSessions.remove(transferId);
+
+        logger.info("文件发送完成: {} -> {}", fileName, deviceInfo.getDisplayName());
     }
 
     /**
@@ -609,6 +864,14 @@ public class TransferService {
         synchronized (listeners) {
             for (TransferListener listener : listeners) {
                 listener.onTransferCancelled(transferId, reason);
+            }
+        }
+    }
+
+    private void notifyTransferError(String transferId, String error) {
+        synchronized (listeners) {
+            for (TransferListener listener : listeners) {
+                listener.onTransferError(transferId, error);
             }
         }
     }

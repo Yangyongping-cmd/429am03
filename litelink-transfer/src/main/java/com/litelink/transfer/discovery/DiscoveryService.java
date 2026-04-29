@@ -166,6 +166,12 @@ public class DiscoveryService {
             senderIp = senderAddress.getHostAddress();
         }
 
+        // 验证验证码（可选验证，同一网络下的设备可以设置相同的验证码）
+        if (!verifyDiscoveryMessage(message)) {
+            logger.warn("验证码验证失败，忽略来自 {} 的发现消息", senderIp);
+            return;
+        }
+
         if (message.isDiscoveryRequest()) {
             // 收到发现请求，发送响应
             sendDiscoveryResponse(senderIp, message.getDiscoveryPort());
@@ -176,17 +182,46 @@ public class DiscoveryService {
     }
 
     /**
+     * 验证发现消息的验证码
+     */
+    private boolean verifyDiscoveryMessage(DiscoveryMessage message) {
+        // 如果没有验证码或验证码为空，允许通过（兼容旧版本）
+        String receivedCode = message.getVerificationCode();
+        if (StringUtil.isEmpty(receivedCode)) {
+            logger.debug("收到无验证码的消息，允许通过（兼容模式）");
+            return true;
+        }
+
+        // 获取本地验证码进行验证
+        String localCode = config.getVerificationCode();
+        
+        // 如果本地验证码也为空，说明未配置验证码，允许所有设备
+        if (StringUtil.isEmpty(localCode)) {
+            return true;
+        }
+
+        // 验证码验证（支持大小写不敏感）
+        boolean valid = localCode.equalsIgnoreCase(receivedCode);
+        if (!valid) {
+            logger.warn("验证码不匹配: 期望 {}, 收到 {}", localCode, receivedCode);
+        }
+        return valid;
+    }
+
+    /**
      * 广播发现请求
      */
     private void broadcastDiscovery() {
         try {
             String localIp = NetworkUtil.getLocalIpAddress();
+            String verificationCode = config.getVerificationCode();
             DiscoveryMessage request = DiscoveryMessage.createDiscoveryRequest(
                     deviceId,
                     deviceName,
                     localIp,
                     config.getTransferPort(),
-                    config.getDiscoveryPort()
+                    config.getDiscoveryPort(),
+                    verificationCode
             );
 
             String json = JsonUtil.toJson(request);
@@ -225,12 +260,14 @@ public class DiscoveryService {
     private void sendDiscoveryResponse(String targetIp, int targetPort) {
         try {
             String localIp = NetworkUtil.getLocalIpAddress();
+            String verificationCode = config.getVerificationCode();
             DiscoveryMessage response = DiscoveryMessage.createDiscoveryResponse(
                     deviceId,
                     deviceName,
                     localIp,
                     config.getTransferPort(),
-                    config.getDiscoveryPort()
+                    config.getDiscoveryPort(),
+                    verificationCode
             );
 
             String json = JsonUtil.toJson(response);

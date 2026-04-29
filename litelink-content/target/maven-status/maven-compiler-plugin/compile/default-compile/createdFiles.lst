@@ -1,0 +1,7 @@
+com\litelink\content\favorite\FavoriteManager.class
+com\litelink\content\clipboard\ClipboardListener.class
+com\litelink\content\clipboard\ClipboardMonitor.class
+com\litelink\content\clipboard\ClipboardHistoryManager.class
+com\litelink\content\format\TextFormatter$FormatType.class
+com\litelink\content\format\TextFormatter$1.class
+com\litelink\content\format\TextFormatter.class

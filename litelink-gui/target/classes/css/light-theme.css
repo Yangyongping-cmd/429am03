@@ -1,0 +1,291 @@
+/*
+ * LiteLink 浅色主题样式表
+ */
+
+/* 全局样式 */
+.root {
+    -fx-font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    -fx-font-size: 13px;
+}
+
+/* 标签样式 */
+.label {
+    -fx-text-fill: #333333;
+}
+
+/* 标题标签 */
+.title-label {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1976D2;
+}
+
+/* 按钮样式 */
+.button {
+    -fx-background-color: #E0E0E0;
+    -fx-background-radius: 4px;
+    -fx-border-radius: 4px;
+    -fx-text-fill: #333333;
+    -fx-padding: 8 16;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-background-color: #BDBDBD;
+}
+
+.button:pressed {
+    -fx-background-color: #9E9E9E;
+}
+
+/* 主按钮样式 */
+.button.primary {
+    -fx-background-color: #2196F3;
+    -fx-text-fill: white;
+}
+
+.button.primary:hover {
+    -fx-background-color: #1976D2;
+}
+
+.button.primary:pressed {
+    -fx-background-color: #1565C0;
+}
+
+/* 成功按钮 */
+.button.success {
+    -fx-background-color: #4CAF50;
+    -fx-text-fill: white;
+}
+
+.button.success:hover {
+    -fx-background-color: #388E3C;
+}
+
+.button.success:pressed {
+    -fx-background-color: #2E7D32;
+}
+
+/* 警告按钮 */
+.button.warning {
+    -fx-background-color: #FF9800;
+    -fx-text-fill: white;
+}
+
+.button.warning:hover {
+    -fx-background-color: #F57C00;
+}
+
+.button.warning:pressed {
+    -fx-background-color: #E65100;
+}
+
+/* 危险按钮 */
+.button.danger {
+    -fx-background-color: #F44336;
+    -fx-text-fill: white;
+}
+
+.button.danger:hover {
+    -fx-background-color: #D32F2F;
+}
+
+.button.danger:pressed {
+    -fx-background-color: #C62828;
+}
+
+/* 输入框样式 */
+.text-field, .text-area {
+    -fx-background-color: white;
+    -fx-background-radius: 4px;
+    -fx-border-color: #BDBDBD;
+    -fx-border-radius: 4px;
+    -fx-padding: 8;
+}
+
+.text-field:focused, .text-area:focused {
+    -fx-border-color: #2196F3;
+    -fx-border-width: 2px;
+}
+
+/* 复选框样式 */
+.check-box {
+    -fx-text-fill: #333333;
+}
+
+.check-box .box {
+    -fx-background-color: white;
+    -fx-border-color: #BDBDBD;
+    -fx-border-radius: 3px;
+}
+
+.check-box:selected .box {
+    -fx-background-color: #2196F3;
+    -fx-border-color: #2196F3;
+}
+
+.check-box:selected .mark {
+    -fx-background-color: white;
+}
+
+/* 下拉框样式 */
+.choice-box, .combo-box {
+    -fx-background-color: white;
+    -fx-border-color: #BDBDBD;
+    -fx-border-radius: 4px;
+}
+
+.choice-box:focused, .combo-box:focused {
+    -fx-border-color: #2196F3;
+}
+
+/* 表格样式 */
+.table-view {
+    -fx-background-color: white;
+    -fx-border-color: #E0E0E0;
+    -fx-border-radius: 4px;
+}
+
+.table-view .column-header {
+    -fx-background-color: #F5F5F5;
+    -fx-border-color: #E0E0E0;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #666666;
+    -fx-font-weight: bold;
+}
+
+.table-row-cell {
+    -fx-background-color: white;
+    -fx-border-color: transparent;
+}
+
+.table-row-cell:odd {
+    -fx-background-color: #FAFAFA;
+}
+
+.table-row-cell:selected {
+    -fx-background-color: #BBDEFB;
+}
+
+.table-row-cell:selected .text {
+    -fx-fill: #333333;
+}
+
+/* 标签页样式 */
+.tab-pane {
+    -fx-tab-min-width: 100px;
+}
+
+.tab-pane .tab-header-area .tab-header-background {
+    -fx-background-color: #F5F5F5;
+}
+
+.tab-pane .tab {
+    -fx-background-color: #E0E0E0;
+    -fx-background-radius: 4 4 0 0;
+}
+
+.tab-pane .tab:selected {
+    -fx-background-color: white;
+}
+
+.tab-pane .tab .tab-label {
+    -fx-text-fill: #666666;
+}
+
+.tab-pane .tab:selected .tab-label {
+    -fx-text-fill: #2196F3;
+    -fx-font-weight: bold;
+}
+
+/* 滚动条样式 */
+.scroll-bar:vertical,
+.scroll-bar:horizontal {
+    -fx-background-color: #F5F5F5;
+}
+
+.scroll-bar:vertical .thumb,
+.scroll-bar:horizontal .thumb {
+    -fx-background-color: #BDBDBD;
+    -fx-background-radius: 4px;
+}
+
+.scroll-bar:vertical .thumb:hover,
+.scroll-bar:horizontal .thumb:hover {
+    -fx-background-color: #9E9E9E;
+}
+
+/* 分隔线样式 */
+.separator {
+    -fx-background-color: #E0E0E0;
+}
+
+/* 菜单栏样式 */
+.menu-bar {
+    -fx-background-color: transparent;
+}
+
+.menu-bar .menu {
+    -fx-text-fill: white;
+}
+
+.menu-bar .menu:hover,
+.menu-bar .menu:showing {
+    -fx-background-color: rgba(255, 255, 255, 0.2);
+}
+
+.menu-item {
+    -fx-text-fill: #333333;
+}
+
+.menu-item:hover {
+    -fx-background-color: #BBDEFB;
+}
+
+/* 对话框样式 */
+.dialog-pane {
+    -fx-background-color: white;
+}
+
+.dialog-pane .header-panel {
+    -fx-background-color: #2196F3;
+}
+
+.dialog-pane .header-panel .label {
+    -fx-text-fill: white;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+/* 进度条样式 */
+.progress-bar {
+    -fx-background-color: #E0E0E0;
+    -fx-background-radius: 4px;
+}
+
+.progress-bar .bar {
+    -fx-background-color: #2196F3;
+    -fx-background-radius: 4px;
+}
+
+/* 微调器样式 */
+.spinner {
+    -fx-background-color: white;
+    -fx-border-color: #BDBDBD;
+    -fx-border-radius: 4px;
+}
+
+.spinner:focused {
+    -fx-border-color: #2196F3;
+}
+
+/* 工具提示样式 */
+.tooltip {
+    -fx-background-color: #333333;
+    -fx-text-fill: white;
+    -fx-font-size: 12px;
+    -fx-padding: 8 12;
+    -fx-background-radius: 4px;
+}

@@ -1,0 +1,8 @@
+com\litelink\transfer\discovery\DiscoveryService.class
+com\litelink\transfer\TransferSession.class
+com\litelink\transfer\TransferService.class
+com\litelink\transfer\TransferListener.class
+com\litelink\transfer\discovery\DeviceInfo.class
+com\litelink\transfer\discovery\DiscoveryListener.class
+com\litelink\transfer\discovery\DiscoveryMessage.class
+com\litelink\transfer\protocol\TransferMessage.class

@@ -1,0 +1,11 @@
+com\litelink\persistence\entity\TransferHistory.class
+com\litelink\persistence\dao\TransferHistoryDAO.class
+com\litelink\persistence\dao\BaseDAO.class
+com\litelink\persistence\dao\FavoriteDAO.class
+com\litelink\persistence\dao\impl\FavoriteDAOImpl.class
+com\litelink\persistence\dao\ClipboardHistoryDAO.class
+com\litelink\persistence\dao\impl\ClipboardHistoryDAOImpl.class
+com\litelink\persistence\entity\ClipboardHistory.class
+com\litelink\persistence\db\DBConnectionManager.class
+com\litelink\persistence\dao\impl\TransferHistoryDAOImpl.class
+com\litelink\persistence\entity\Favorite.class
